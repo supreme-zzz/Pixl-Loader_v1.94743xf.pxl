@@ -1,0 +1,119 @@
+name: Build & Rolling Release (Pixl)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare Keystore (or warn on debug fallback)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed_mode=release" >> "$GITHUB_OUTPUT"
+            echo "Release keystore configured from repository secrets."
+          else
+            echo "::warning::Signing secrets (KEYSTORE_BASE64, KS_PASS, KEY_ALIAS, KEY_PASS) are incomplete or missing. Falling back to debug signing — updating over an older differently-signed install will fail until consistent release signing secrets are added."
+            echo "signed_mode=debug-fallback" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write dist/version.json
+        run: |
+          mkdir -p dist
+          BUILT_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          cat <<EOF > dist/version.json
+          {
+            "sha": "${GITHUB_SHA}",
+            "build": ${GITHUB_RUN_NUMBER},
+            "repo": "${GITHUB_REPOSITORY}",
+            "built_at": "${BUILT_AT}"
+          }
+          EOF
+          cat dist/version.json
+
+      - name: Build Release APK
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          gradle :app:assembleRelease \
+            -PcommitSha="${GITHUB_SHA}" \
+            -PrepoName="${GITHUB_REPOSITORY}" \
+            -PbuildNumber="${GITHUB_RUN_NUMBER}" \
+            --no-daemon --stacktrace
+
+      - name: Collect Pixl.apk into dist/
+        run: |
+          APK_SOURCE=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_SOURCE" ]; then
+            echo "No APK found in app/build/outputs/apk/release"
+            exit 1
+          fi
+          cp "$APK_SOURCE" dist/Pixl.apk
+          ls -lh dist/
+
+      - name: Upload Build Artifact (Pixl.apk + version.json)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixl-apk-build-${{ github.run_number }}
+          path: |
+            dist/Pixl.apk
+            dist/version.json
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Replace rolling "latest" GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_MODE: ${{ steps.signing.outputs.signed_mode }}
+        run: |
+          SIGN_NOTE="Signed with configured release keystore."
+          if [ "$SIGNED_MODE" != "release" ]; then
+            SIGN_NOTE="⚠️ Debug-signed APK (signing secrets not configured). Updating over an install signed on another runner or with another key will fail unless you uninstall the previous build first or configure KEYSTORE_BASE64, KS_PASS, KEY_ALIAS, and KEY_PASS."
+          fi
+
+          NOTES=$(cat <<EOF
+          Rolling build **#${GITHUB_RUN_NUMBER}** from commit \`${GITHUB_SHA::7}\`.
+
+          ${SIGN_NOTE}
+          EOF
+          )
+
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/Pixl.apk dist/version.json \
+            --title "Pixl Latest (Build #${GITHUB_RUN_NUMBER})" \
+            --notes "$NOTES" \
+            --target "${GITHUB_SHA}"

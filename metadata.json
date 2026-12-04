@@ -1,0 +1,6 @@
+{
+  "name": "Pixl — On-Device Pixel Art Studio & Android Source",
+  "description": "Turn photos into crisp cyberpunk pixel art entirely on-device with ordered Bayer dithering, custom palettes, AGSL shader acceleration, and complete Kotlin Jetpack Compose Android source.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
