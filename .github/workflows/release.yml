@@ -23,10 +23,28 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+      - name: Set up Android SDK (API 34)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            SDK_ROOT="$HOME/android-sdk"
+            mkdir -p "$SDK_ROOT"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$SDKMANAGER" ]; then
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/cmdline-tools.zip"
+            unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/cmdline-extract"
+            mv "$RUNNER_TEMP/cmdline-extract/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          chmod +x "$SDKMANAGER" || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses < <(printf 'y\n%.0s' {1..50}) >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -42,7 +60,7 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/release.jks"
             echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "signed_mode=release" >> "$GITHUB_OUTPUT"
             echo "Release keystore configured from repository secrets."
@@ -55,14 +73,12 @@ jobs:
         run: |
           mkdir -p dist
           BUILT_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          cat <<EOF > dist/version.json
-          {
-            "sha": "${GITHUB_SHA}",
-            "build": ${GITHUB_RUN_NUMBER},
-            "repo": "${GITHUB_REPOSITORY}",
-            "built_at": "${BUILT_AT}"
-          }
-          EOF
+          jq -n \
+            --arg sha "${GITHUB_SHA}" \
+            --argjson build "${GITHUB_RUN_NUMBER}" \
+            --arg repo "${GITHUB_REPOSITORY}" \
+            --arg built_at "${BUILT_AT}" \
+            '{sha: $sha, build: $build, repo: $repo, built_at: $built_at}' > dist/version.json
           cat dist/version.json
 
       - name: Build Release APK
@@ -104,17 +120,14 @@ jobs:
         run: |
           SIGN_NOTE="Signed with configured release keystore."
           if [ "$SIGNED_MODE" != "release" ]; then
-            SIGN_NOTE="⚠️ Debug-signed APK (signing secrets not configured). Updating over an install signed on another runner or with another key will fail unless you uninstall the previous build first or configure KEYSTORE_BASE64, KS_PASS, KEY_ALIAS, and KEY_PASS."
+            SIGN_NOTE="Debug-signed APK (signing secrets not configured). Updating over an install signed with another key requires uninstalling first or configuring KEYSTORE_BASE64, KS_PASS, KEY_ALIAS, and KEY_PASS."
           fi
 
-          NOTES=$(cat <<EOF
-          Rolling build **#${GITHUB_RUN_NUMBER}** from commit \`${GITHUB_SHA::7}\`.
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          NOTES=$(printf 'Rolling build **#%s** from commit `%s`.\n\n%s' "${GITHUB_RUN_NUMBER}" "${SHORT_SHA}" "${SIGN_NOTE}")
 
-          ${SIGN_NOTE}
-          EOF
-          )
-
-          gh release delete latest --cleanup-tag --yes || true
+          gh release delete latest --cleanup-tag --yes >/dev/null 2>&1 || true
+          git push origin :refs/tags/latest >/dev/null 2>&1 || true
           gh release create latest dist/Pixl.apk dist/version.json \
             --title "Pixl Latest (Build #${GITHUB_RUN_NUMBER})" \
             --notes "$NOTES" \

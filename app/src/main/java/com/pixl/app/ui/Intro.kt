@@ -2,6 +2,7 @@ package com.pixl.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -125,12 +126,12 @@ fun IntroScreen(
 
     LaunchedEffect(Unit) {
         if (!settings.reducedMotion) {
-            val spec = when (settings.animationStyle) {
+            val spec: FiniteAnimationSpec<Float> = when (settings.animationStyle) {
                 AnimationStyle.BOUNCE -> spring<Float>(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
                     stiffness = Spring.StiffnessLow
                 )
-                else -> tween(durationMillis = if (settings.lightweightMode) 450 else 850, easing = FastOutSlowInEasing)
+                else -> tween<Float>(durationMillis = if (settings.lightweightMode) 450 else 850, easing = FastOutSlowInEasing)
             }
             assemble.animateTo(1f, animationSpec = spec)
         }

@@ -3,6 +3,7 @@ package com.pixl.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -56,11 +57,11 @@ fun LoadingScreen(
         }
 
         val baseMs = if (settings.lightweightMode) 260 else (560 / settings.animationIntensity.coerceAtLeast(0.3f)).toInt()
-        val spec = when (settings.animationStyle) {
+        val spec: FiniteAnimationSpec<Float> = when (settings.animationStyle) {
             AnimationStyle.FLUID -> tween<Float>(durationMillis = baseMs, easing = FastOutSlowInEasing)
             AnimationStyle.SOFT -> tween<Float>(durationMillis = baseMs + 120, easing = LinearEasing)
             AnimationStyle.SHARP -> tween<Float>(durationMillis = baseMs - 60, easing = FastOutLinearInEasing)
-            AnimationStyle.BOUNCE -> spring(
+            AnimationStyle.BOUNCE -> spring<Float>(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
                 stiffness = Spring.StiffnessMediumLow
             )
