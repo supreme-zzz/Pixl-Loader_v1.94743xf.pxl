@@ -91,7 +91,7 @@ jobs:
             -PcommitSha="${GITHUB_SHA}" \
             -PrepoName="${GITHUB_REPOSITORY}" \
             -PbuildNumber="${GITHUB_RUN_NUMBER}" \
-            --no-daemon --stacktrace
+            --no-daemon --console=plain
 
       - name: Collect Pixl.apk into dist/
         run: |
