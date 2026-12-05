@@ -216,7 +216,7 @@ class Prefs(context: Context) {
                     for (j in 0 until cArr.length()) {
                         val item = cArr.get(j)
                         val colorInt = when (item) {
-                            is Number -> item.toInt() or -0x1000000
+                            is Number -> item.toInt() or 0xFF000000.toInt()
                             is String -> android.graphics.Color.parseColor(item.trim())
                             else -> null
                         }

@@ -54,7 +54,7 @@ import kotlinx.coroutines.withContext
 /**
  * Step 3 of Pixel! flow:
  * Choose an image via Android Photo Picker (PickVisualMedia.ImageOnly) or
- * "Browse files" (ACTION_OPEN_DOCUMENT, image/*). Decodes safely on-device
+ * "Browse files" (ACTION_OPEN_DOCUMENT, any image MIME type). Decodes safely on-device
  * honoring EXIF orientation and 4096 px max edge.
  */
 @Composable

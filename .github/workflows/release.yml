@@ -87,11 +87,16 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
+          set -o pipefail
           gradle :app:assembleRelease \
             -PcommitSha="${GITHUB_SHA}" \
             -PrepoName="${GITHUB_REPOSITORY}" \
             -PbuildNumber="${GITHUB_RUN_NUMBER}" \
-            --no-daemon --console=plain
+            --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
+              echo "=== COMPILER / BUILD ERRORS ==="
+              grep -n -C 2 -E "^e: |error:" "$RUNNER_TEMP/gradle.log" | tail -n 80 || true
+              exit 1
+            }
 
       - name: Collect Pixl.apk into dist/
         run: |

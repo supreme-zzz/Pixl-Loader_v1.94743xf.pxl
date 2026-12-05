@@ -402,7 +402,7 @@ fun EditorScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxSize()
-                                    .background(Color(cInt or -0x1000000))
+                                    .background(Color(cInt or 0xFF000000.toInt()))
                             )
                         }
                     }

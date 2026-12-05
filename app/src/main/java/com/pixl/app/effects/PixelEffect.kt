@@ -76,6 +76,7 @@ object PixelEffect {
         }
         resolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, boundsOpts)
+            Unit
         } ?: error("Could not open image file.")
 
         if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
